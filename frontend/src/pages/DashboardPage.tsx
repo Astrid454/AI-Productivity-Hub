@@ -52,11 +52,8 @@ function DashboardPage() {
 
     return (
         <main className="min-h-screen bg-app-bg px-8 py-12 text-app-text">
-            <p className="text-sm font-medium tracking-widest text-app-accent">
-                AI PRODUCTIVITY HUB / OVERVIEW
-            </p>
 
-            <h1 className="mt-6 text-4xl font-bold">
+            <h1 className="text-4xl font-bold">
                 Dashboard
             </h1>
 

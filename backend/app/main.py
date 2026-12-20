@@ -1,14 +1,9 @@
-from fastapi import FastAPI, Path, Query, HTTPException
-from typing import Literal
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-
-from app.schemas.task import (
-    Priority, TaskCreate, TaskUpdate, TaskStatus, TaskResponse
-)
-
 from app.routers.tasks import router as tasks_router
 from app.routers.auth import router as auth_router
 from app.ai.router import router as ai_router
+from app.routers.project_router import router as project_router
 
 app = FastAPI()
 
@@ -26,3 +21,4 @@ app.add_middleware(
 app.include_router(tasks_router)
 app.include_router(auth_router)
 app.include_router(ai_router)
+app.include_router(project_router)

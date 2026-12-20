@@ -15,6 +15,7 @@ router = APIRouter(
     tags=["Tasks"]
 )
 
+
 @router.get("/{task_id}", response_model=TaskResponse)
 def read_task(
         task_id: int = Path(gt=0),
@@ -37,13 +38,18 @@ def read_tasks(
     ):
     return task_service.get_tasks(db, current_user.id, status, limit, offset)
 
+
 @router.post("", response_model=TaskResponse, status_code=201)
 def create_task(
         task: TaskCreate,
         db: Session = Depends(get_db),
         current_user: User = Depends(get_current_user)
 ):
-    return task_service.create_task(task, db, current_user.id)
+    try:
+        return task_service.create_task(task, db, current_user.id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
 
 @router.patch("/{task_id}", response_model=TaskResponse)
 def update_task(
@@ -56,6 +62,7 @@ def update_task(
         return task_service.update_task(task_update, task_id, db, current_user.id)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+
 
 @router.delete("/{task_id}")
 def delete_task(

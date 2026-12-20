@@ -2,6 +2,7 @@ from app.schemas.task import TaskCreate, TaskUpdate
 from sqlalchemy.orm import Session
 from sqlalchemy import select
 from app.database.models import Task
+from app.services.project_service import get_user_project
 
 
 def get_user_task(db: Session, task_id: int, user_id: int):
@@ -31,13 +32,19 @@ def get_tasks(db: Session, user_id: int, status: str = 'all', limit: int = 10, o
 
 
 def create_task(task: TaskCreate, db: Session, user_id: int):
+
+    if task.project_id is not None:
+        get_user_project(db, task.project_id, user_id)
+
     new_task = Task(
         title=task.title,
         description=task.description,
         priority=task.priority.value,
         status="pending",
-        user_id=user_id
+        user_id=user_id,
+        project_id=task.project_id
     )
+
     db.add(new_task)
     db.commit()
     db.refresh(new_task)
@@ -54,6 +61,9 @@ def update_task(
     task = get_user_task(db, task_id, user_id)
 
     updates = task_update.model_dump(exclude_unset=True)
+
+    if updates.get("project_id") is not None:
+        get_user_project(db, updates["project_id"], user_id)
 
     for field, value in updates.items():
         if field in ("priority", "status"):

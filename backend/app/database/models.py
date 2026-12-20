@@ -17,6 +17,12 @@ class Task(Base):
         ForeignKey("users.id"),
         nullable = False
     )
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id"),
+        nullable=True,
+        index=True
+    )
+
 
 class User(Base):
     __tablename__ = "users"
@@ -28,6 +34,7 @@ class User(Base):
         index = True
     )
     password_hash: Mapped[str] = mapped_column(String(255))
+
 
 class RefreshSession(Base):
     __tablename__ = "refresh_sessions"
@@ -71,4 +78,21 @@ class RefreshSession(Base):
     revocation_reason: Mapped[str | None] = mapped_column(
         String(30),
         nullable=True
+    )
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    name: Mapped[str] = mapped_column(
+        String(100),
+        nullable = False
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id"),
+        nullable = False,
+        index = True
     )

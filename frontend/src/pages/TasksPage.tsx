@@ -1,46 +1,51 @@
 import {useContext, useEffect, useState} from 'react';
 import {AuthContext} from "../context/AuthContext.tsx";
-import {getCurrentUser} from "../services/authService.ts";
 import {getTasks, deleteTask} from "../services/taskService.ts";
-import type {UserResponse} from "../types/auth.ts";
-import {Priority, type Task} from "../types/task.ts";
-import {TaskStatus} from "../types/task";
+import {SortOrder, TaskFilter, TaskStatus, type Task, type StatusFilter} from "../types/task.ts";
 import TaskCard from "../components/TaskCard";
+import TaskFilters from "../components/TaskFilters";
 import CreateTaskForm from "../components/CreateTaskForm.tsx";
 import EditTaskForm from "../components/EditTaskForm";
 import Modal from "../components/Modal";
-import {ChevronDown, Check} from "lucide-react";
+import {Folder, Plus, Inbox, Pencil, Trash2} from "lucide-react";
+import {getProjects, createProject, updateProject, deleteProject} from "../services/projectService";
+import type {Project} from "../types/project";
+import {Link} from "react-router-dom";
+import {filterAndSortTasks} from "../utils/taskUtils";
 
 function TasksPage() {
     const auth = useContext(AuthContext);
-    const [user, setUser] = useState<UserResponse | null>(null);
     const [tasks, setTasks] = useState<Task[]>([]);
     const [isTasksLoading, setIsTasksLoading] = useState(true);
     const [tasksError, setTasksError] = useState("");
     const [editingTask, setEditingTask] = useState<Task | null>(null);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
-    const [statusFilter, setStatusFilter] = useState<"all" | TaskStatus>("all");
+
+    const [statusFilter, setStatusFilter] = useState<StatusFilter>(TaskFilter.ALL);
     const [searchQuery, setSearchQuery] = useState("");
-    const [sortOrder, setSortOrder] = useState<"high-to-low" | "low-to-high">("high-to-low");
+    const [sortOrder, setSortOrder] = useState<SortOrder>(SortOrder.HIGH_TO_LOW);
+
     const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
     const [isDeleting, setIsDeleting] = useState(false);
     const [deleteError, setDeleteError] = useState("");
-    const [isSortOpen, setIsSortOpen] = useState(false);
 
-    useEffect(() => {
-        if(!auth?.token) {
-            return;
-        }
+    const [projects, setProjects] = useState<Project[]>([]);
+    const [isProjectsLoading, setIsProjectsLoading] = useState(true);
+    const [projectsError, setProjectsError] = useState("");
 
-        getCurrentUser(auth.authenticatedRequest)
-            .then((data) => {
-                setUser(data);
-            })
-            .catch((error) => {
-                console.error("Failed to load user:", error);
-            });
+    const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
+    const [newProjectName, setNewProjectName] = useState("");
+    const [isCreatingProject, setIsCreatingProject] = useState(false);
+    const [createProjectError, setCreateProjectError] = useState("");
 
-    }, [auth?.token])
+    const [projectToRename, setProjectToRename] = useState<Project | null>(null);
+    const [renameProjectName, setRenameProjectName] = useState("");
+    const [isRenamingProject, setIsRenamingProject] = useState(false);
+    const [renameProjectError, setRenameProjectError] = useState("");
+
+    const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
+    const [isDeletingProject, setIsDeletingProject] = useState(false);
+    const [deleteProjectError, setDeleteProjectError] = useState("");
 
     useEffect(() => {
         if (!auth?.token) {
@@ -61,6 +66,157 @@ function TasksPage() {
 
     }, [auth?.token]);
 
+    useEffect(() => {
+        if (!auth?.token) {
+            return;
+        }
+
+        getProjects(auth.authenticatedRequest)
+            .then((data) => {
+                setProjects(data);
+                setProjectsError("");
+            })
+            .catch(() => {
+                setProjectsError("Failed to load projects.");
+            })
+            .finally(() => {
+                setIsProjectsLoading(false);
+            });
+
+    }, [auth?.token]);
+
+
+    function openRenameProject(project: Project) {
+        setProjectToRename(project);
+        setRenameProjectName(project.name);
+        setRenameProjectError("");
+    }
+
+
+    async function handleDeleteProject() {
+        if (!auth?.token || !projectToDelete || isDeletingProject) {
+            return;
+        }
+
+        const projectId = projectToDelete.id;
+
+        setIsDeletingProject(true);
+        setDeleteProjectError("");
+
+        try {
+            await deleteProject(auth.authenticatedRequest, projectId);
+
+            setProjects((previousProjects) =>
+                previousProjects.filter(
+                    (project) => project.id !== projectId
+                )
+            );
+
+            setTasks((previousTasks) =>
+                previousTasks.map((task) =>
+                    task.project_id === projectId
+                        ? {...task, project_id: null}
+                        : task
+                )
+            );
+
+            setProjectToDelete(null);
+
+        } catch {
+            setDeleteProjectError(
+                "Failed to delete project. Please try again."
+            );
+        } finally {
+            setIsDeletingProject(false);
+        }
+    }
+
+
+    async function handleRenameProject() {
+        if (!auth?.token || !projectToRename || isRenamingProject) {
+            return;
+        }
+
+        const name = renameProjectName.trim();
+
+        if (!name || name.length > 100) {
+            setRenameProjectError("Project name must be between 1 and 100 characters.");
+            return;
+        }
+
+        if (name === projectToRename.name) {
+            setProjectToRename(null);
+            return;
+        }
+
+        setIsRenamingProject(true);
+        setRenameProjectError("");
+
+        try {
+            const updatedProject = await updateProject(
+                auth.authenticatedRequest,
+                projectToRename.id,
+                {name}
+            );
+
+            setProjects((previousProjects) =>
+                previousProjects.map((project) =>
+                    project.id === updatedProject.id
+                        ? updatedProject
+                        : project
+                )
+            );
+
+            setProjectToRename(null);
+
+        } catch {
+            setRenameProjectError("Failed to rename project. Please try again.");
+        } finally {
+            setIsRenamingProject(false);
+        }
+    }
+
+
+    async function handleCreateProject() {
+        if (!auth?.token || isCreatingProject) {
+            return;
+        }
+
+        const name = newProjectName.trim();
+
+        if (!name) {
+            setCreateProjectError("Project name cannot be empty.");
+            return;
+        }
+
+        if (name.length > 100) {
+            setCreateProjectError("Project name must be at most 100 characters.");
+            return;
+        }
+
+        setIsCreatingProject(true);
+        setCreateProjectError("");
+
+        try {
+            const createdProject = await createProject(
+                auth.authenticatedRequest,
+                {name}
+            );
+
+            setProjects((previousProjects) => [
+                ...previousProjects,
+                createdProject
+            ]);
+
+            setNewProjectName("");
+            setIsCreateProjectOpen(false);
+
+        } catch {
+            setCreateProjectError("Failed to create project. Please try again.");
+        } finally {
+            setIsCreatingProject(false);
+        }
+    }
 
     async function handleTaskCreated() {
         if (!auth?.token) {
@@ -115,53 +271,28 @@ function TasksPage() {
         setEditingTask(null)
     }
 
-    const filteredTasks = tasks.filter((task) => {
-        const matchesStatus =
-            statusFilter === "all" || task.status === statusFilter;
+    const unassignedTasks = tasks.filter(
+        (task) => task.project_id === null
+    );
 
-        const matchesSearch = task.title
-            .toLowerCase()
-            .replace(/\s+/g, "")
-            .includes(searchQuery.toLowerCase().replace(/\s+/g, ""));
-
-        return matchesStatus && matchesSearch;
-    });
-
-    const priorityOrder: Record<Priority, number> = {
-        [Priority.LOW]: 1,
-        [Priority.MEDIUM]: 2,
-        [Priority.HIGH]: 3,
-    };
-
-    const sortedTasks = [...filteredTasks].sort((a, b) => {
-        if (sortOrder === "high-to-low") {
-            return priorityOrder[b.priority] - priorityOrder[a.priority];
-        }
-
-        return priorityOrder[a.priority] - priorityOrder[b.priority];
-    });
+    const sortedTasks = filterAndSortTasks(
+        unassignedTasks,
+        searchQuery,
+        statusFilter,
+        sortOrder
+    );
 
     return (
         <main className="min-h-screen bg-app-bg px-4 py-6 text-white sm:px-6 sm:py-8 lg:px-8 lg:py-12">
-            <p className="text-sm font-medium tracking-widest text-app-accent">
-                AI PRODUCTIVITY HUB
-            </p>
 
-            <div className="mt-8 flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-
+            <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
                 <div>
                     <h1 className="text-4xl font-bold">
                         My Tasks
                     </h1>
 
                     <p className="mt-3 text-app-muted">
-                        {user
-                            ? `Manage your tasks, ${user.email}!`
-                            : "Loading your profile..."}
-                    </p>
-
-                    <p className="mt-3 text-sm text-app-muted">
-                        {tasks.length} total tasks
+                        Organize your tasks and projects.
                     </p>
                 </div>
 
@@ -174,6 +305,192 @@ function TasksPage() {
                 </button>
 
             </div>
+
+
+
+            {projectToDelete && (
+                <Modal
+                    title="Delete Project"
+                    onClose={() => {
+                        if (!isDeletingProject) {
+                            setProjectToDelete(null);
+                            setDeleteProjectError("");
+                        }
+                    }}
+                >
+                    <p className="text-app-muted">
+                        Are you sure you want to delete{" "}
+                        <span className="font-semibold text-white">
+                {projectToDelete.name}
+            </span>
+                        ?
+                    </p>
+
+                    <p className="mt-3 text-sm text-app-muted">
+                        The project will be deleted, but its tasks will be moved to Unassigned Tasks.
+                    </p>
+
+                    {deleteProjectError && (
+                        <p role="alert" className="mt-4 text-sm text-rose-400">
+                            {deleteProjectError}
+                        </p>
+                    )}
+
+                    <div className="mt-6 flex gap-3">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setProjectToDelete(null);
+                                setDeleteProjectError("");
+                            }}
+                            disabled={isDeletingProject}
+                            className="flex-1 rounded-xl border border-app-border px-4 py-3 text-app-muted transition-colors hover:bg-app-border/40 disabled:opacity-50"
+                        >
+                            Cancel
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => void handleDeleteProject()}
+                            disabled={isDeletingProject}
+                            className="flex-1 rounded-xl bg-rose-600 px-4 py-3 font-semibold text-white transition-colors hover:bg-rose-500 disabled:opacity-50"
+                        >
+                            {isDeletingProject ? "Deleting..." : "Delete Project"}
+                        </button>
+                    </div>
+                </Modal>
+            )}
+
+
+            {projectToRename && (
+                <Modal
+                    title="Rename Project"
+                    onClose={() => {
+                        if (!isRenamingProject) {
+                            setProjectToRename(null);
+                        }
+                    }}
+                >
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            void handleRenameProject();
+                        }}
+                    >
+                        <label
+                            htmlFor="rename-project-name"
+                            className="block text-sm font-medium text-app-text"
+                        >
+                            Project Name
+                        </label>
+
+                        <input
+                            id="rename-project-name"
+                            type="text"
+                            value={renameProjectName}
+                            onChange={(event) => {
+                                setRenameProjectName(event.target.value);
+                                setRenameProjectError("");
+                            }}
+                            maxLength={100}
+                            autoFocus
+                            disabled={isRenamingProject}
+                            className="mt-2 w-full rounded-xl border border-app-border bg-app-input px-4 py-3 text-app-text outline-none focus:border-app-primary-hover disabled:opacity-50"
+                        />
+
+                        {renameProjectError && (
+                            <p role="alert" className="mt-3 text-sm text-rose-400">
+                                {renameProjectError}
+                            </p>
+                        )}
+
+                        <div className="mt-6 flex gap-3">
+                            <button
+                                type="button"
+                                onClick={() => setProjectToRename(null)}
+                                disabled={isRenamingProject}
+                                className="flex-1 rounded-xl border border-app-border px-4 py-3 text-app-muted hover:bg-app-border/40 disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                type="submit"
+                                disabled={isRenamingProject || !renameProjectName.trim()}
+                                className="flex-1 rounded-xl bg-app-primary px-4 py-3 font-semibold text-white hover:bg-app-primary-hover disabled:opacity-50"
+                            >
+                                {isRenamingProject ? "Saving..." : "Save Changes"}
+                            </button>
+                        </div>
+                    </form>
+                </Modal>
+            )}
+
+
+            {isCreateProjectOpen && (
+                <Modal
+                    title="New Project"
+                    onClose={() => {
+                        if (!isCreatingProject) {
+                            setIsCreateProjectOpen(false);
+                        }
+                    }}
+                >
+                    <form
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            void handleCreateProject();
+                        }}
+                    >
+                        <label
+                            htmlFor="project-name"
+                            className="block text-sm font-medium text-app-text"
+                        >
+                            Project Name
+                        </label>
+
+                        <input
+                            id="project-name"
+                            type="text"
+                            value={newProjectName}
+                            onChange={(event) => {
+                                setNewProjectName(event.target.value);
+                                setCreateProjectError("");
+                            }}
+                            maxLength={100}
+                            placeholder="e.g. Faculty, Work, Personal"
+                            autoFocus
+                            disabled={isCreatingProject}
+                            className="mt-2 w-full rounded-xl border border-app-border bg-app-input px-4 py-3 text-app-text placeholder-slate-500 outline-none transition-colors focus:border-app-primary-hover disabled:opacity-50"
+                        />
+
+                        {createProjectError && (
+                            <p role="alert" className="mt-3 text-sm text-rose-400">
+                                {createProjectError}
+                            </p>
+                        )}
+
+                        <div className="mt-6 flex gap-3">
+                            <button
+                                type="button"
+                                onClick={() => setIsCreateProjectOpen(false)}
+                                disabled={isCreatingProject}
+                                className="flex-1 rounded-xl border border-app-border px-4 py-3 text-app-muted transition-colors hover:bg-app-border/40 disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+
+                            <button
+                                type="submit"
+                                disabled={isCreatingProject || !newProjectName.trim()}
+                                className="flex-1 rounded-xl bg-app-primary px-4 py-3 font-semibold text-white transition-colors hover:bg-app-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                {isCreatingProject ? "Creating..." : "Create Project"}
+                            </button>
+                        </div>
+                    </form>
+                </Modal>
+            )}
 
             {isCreateOpen && auth?.token && (
                 <Modal
@@ -198,6 +515,7 @@ function TasksPage() {
                     <EditTaskForm
                         key={editingTask.id}
                         task={editingTask}
+                        projects={projects}
                         onCancel={() => setEditingTask(null)}
                         onTaskUpdated={handleTaskUpdated}
                     />
@@ -257,111 +575,28 @@ function TasksPage() {
                 </Modal>
             )}
 
-            <div className="mt-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div className="mt-10 flex items-center gap-3">
+                <Inbox size={24} className="shrink-0 text-indigo-400" />
 
-                <div className="w-full md:max-w-md">
-                    <input
-                        type="text"
-                        placeholder="Search tasks by title..."
-                        value={searchQuery}
-                        onChange={(event) => setSearchQuery(event.target.value)}
-                        className="w-full rounded-xl border border-app-border bg-app-input px-4 py-3 text-app-text placeholder-slate-500 outline-none transition-colors focus:border-app-primary-hover"
-                    />
-                </div>
+                <h2 className="text-2xl font-bold text-white">
+                    Unassigned Tasks
+                </h2>
 
-
-                <div className="flex items-center gap-3">
-    <span className="text-sm text-app-muted">
-        Sort by priority
-    </span>
-
-                    <div className="relative">
-                        <button
-                            type="button"
-                            aria-label="Sort by priority"
-                            aria-expanded={isSortOpen}
-                            aria-haspopup="true"
-                            onClick={() => setIsSortOpen(!isSortOpen)}
-                            className="flex w-44 items-center justify-between
-                       rounded-xl border border-app-border
-                       bg-app-input px-4 py-3 text-app-text
-                       transition-colors hover:border-app-primary-hover"
-                        >
-                            {sortOrder === "high-to-low" ? "High → Low" : "Low → High"}
-
-                            <ChevronDown
-                                size={18}
-                                className={`transition-transform ${
-                                    isSortOpen ? "rotate-180" : ""
-                                }`}
-                            />
-                        </button>
-
-                        {isSortOpen && (
-                            <div
-                                className="absolute right-0 z-20 mt-2 w-44
-                           rounded-xl border border-app-border
-                           bg-app-surface p-1 shadow-xl"
-                            >
-                                {[
-                                    { label: "High → Low", value: "high-to-low" },
-                                    { label: "Low → High", value: "low-to-high" }
-                                ].map((option) => (
-                                    <button
-                                        key={option.value}
-                                        type="button"
-                                        onClick={() => {
-                                            setSortOrder(
-                                                option.value as "high-to-low" | "low-to-high"
-                                            );
-                                            setIsSortOpen(false);
-                                        }}
-                                        className={`flex w-full items-center justify-between
-                                    rounded-lg px-3 py-3 text-left text-sm
-                                    transition-colors ${
-                                            sortOrder === option.value
-                                                ? "bg-app-primary/20 text-app-primary-hover"
-                                                : "text-app-text hover:bg-white/5"
-                                        }`}
-                                    >
-                                        {option.label}
-
-                                        {sortOrder === option.value && (
-                                            <Check size={16} />
-                                        )}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-
+                <span className="text-sm text-app-muted">
+                    {unassignedTasks.length} tasks
+                </span>
             </div>
 
-            <div className="mt-8 flex flex-wrap gap-3">
-                {[
-                    { label: "All", value: "all" },
-                    { label: "Pending", value: TaskStatus.PENDING },
-                    { label: "In Progress", value: TaskStatus.IN_PROGRESS },
-                    { label: "Completed", value: TaskStatus.COMPLETED },
-                ].map((filter) => (
-                    <button
-                        key={filter.value}
-                        type="button"
-                        onClick={() =>
-                            setStatusFilter(filter.value as "all" | TaskStatus)
-                        }
-                        className={`rounded-xl px-4 py-2 text-sm font-medium transition-colors ${
-                            statusFilter === filter.value
-                                ? "bg-app-primary text-white"
-                                : "border border-app-border bg-app-surface text-app-muted hover:bg-app-border/40"
-                        }`}
-                    >
-                        {filter.label}
-                    </button>
-                ))}
-            </div>
+
+            <TaskFilters
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                statusFilter={statusFilter}
+                onStatusChange={setStatusFilter}
+                sortOrder={sortOrder}
+                onSortChange={setSortOrder}
+            />
+
 
             {isTasksLoading ? (
                 <p className="mt-8 text-app-muted">
@@ -371,14 +606,14 @@ function TasksPage() {
                 <p className="mt-8 text-red-400">
                     {tasksError}
                 </p>
-            ) : tasks.length === 0 ? (
+            ) : unassignedTasks.length === 0 ? (
                 <div className="mt-8 rounded-2xl border border-dashed border-app-border bg-app-surface p-10 text-center">
                     <h3 className="text-xl font-semibold text-white">
-                        No tasks yet
+                        No unassigned tasks
                     </h3>
 
                     <p className="mt-3 text-sm text-app-muted">
-                        Your workspace is empty. Create your first task to get started.
+                        All your tasks are organized into projects, or you haven't created any tasks yet.
                     </p>
                 </div>
 
@@ -404,6 +639,152 @@ function TasksPage() {
                     ))}
                 </div>
             )}
+
+            <section className="mt-12 border-t border-app-border pt-8">
+
+                <div className="flex items-center justify-between gap-4">
+
+                    <div className="flex items-center gap-3">
+                        <Folder size={24} className="text-app-accent" />
+
+                        <h2 className="text-2xl font-bold text-white">
+                            Projects
+                        </h2>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setNewProjectName("");
+                            setCreateProjectError("");
+                            setIsCreateProjectOpen(true);
+                        }}
+                        className="flex items-center gap-2 rounded-xl bg-app-primary px-4 py-3 font-semibold text-white transition-colors hover:bg-app-primary-hover"
+                    >
+                        <Plus size={18} />
+                        New Project
+                    </button>
+
+                </div>
+
+                {isProjectsLoading ? (
+                    <p className="mt-6 text-app-muted">
+                        Loading projects...
+                    </p>
+                ) : projectsError ? (
+                    <p className="mt-6 text-rose-400">
+                        {projectsError}
+                    </p>
+                ) : projects.length === 0 ? (
+                    <p className="mt-6 text-app-muted">
+                        No projects yet. Create your first project.
+                    </p>
+                ) : (
+                    <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+
+                        {projects.map((project) => {
+
+                            const projectTasks = tasks.filter(
+                                (task) => task.project_id === project.id
+                            );
+
+                            const completedTasks = projectTasks.filter(
+                                (task) => task.status === TaskStatus.COMPLETED
+                            ).length;
+
+                            const progress = projectTasks.length === 0
+                                ? 0
+                                : Math.round((completedTasks / projectTasks.length) * 100);
+
+
+                            return (
+                                <div
+                                    key={project.id}
+                                    className="rounded-2xl border border-app-border bg-app-surface p-5 transition-colors hover:border-app-primary-hover"
+                                >
+                                    <div className="flex items-start justify-between gap-3">
+
+                                        <Link
+                                            to={`/tasks/projects/${project.id}`}
+                                            className="block min-w-0 flex-1 rounded-lg"
+                                        >
+                                            <Folder
+                                                size={24}
+                                                className="mb-4 text-app-primary-hover"
+                                            />
+
+                                            <h3 className="font-semibold text-white">
+                                                {project.name}
+                                            </h3>
+
+                                            <p className="mt-2 text-sm text-app-muted">
+                                                {projectTasks.length} {projectTasks.length === 1 ? "task" : "tasks"}
+                                            </p>
+                                        </Link>
+
+
+                                        <div className="flex items-center gap-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => openRenameProject(project)}
+                                                aria-label={`Rename ${project.name}`}
+                                                title="Rename project"
+                                                className="rounded-lg p-2 text-app-muted transition-colors hover:bg-app-border/40 hover:text-app-primary-hover"
+                                            >
+                                                <Pencil size={18} />
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setProjectToDelete(project);
+                                                    setDeleteProjectError("");
+                                                }}
+                                                aria-label={`Delete ${project.name}`}
+                                                title="Delete project"
+                                                className="rounded-lg p-2 text-app-muted transition-colors hover:bg-rose-500/10 hover:text-rose-400"
+                                            >
+                                                <Trash2 size={18} />
+                                            </button>
+                                        </div>
+
+                                    </div>
+
+
+                                    <div className="mt-5">
+                                        <div className="mb-2 flex items-center justify-between">
+        <span className="text-xs text-app-muted">
+            Progress
+        </span>
+
+                                            <span className="text-xs font-semibold text-app-accent">
+            {progress}%
+        </span>
+                                        </div>
+
+                                        <div
+                                            role="progressbar"
+                                            aria-label={`${project.name} completion progress`}
+                                            aria-valuemin={0}
+                                            aria-valuemax={100}
+                                            aria-valuenow={progress}
+                                            className="h-2 overflow-hidden rounded-full bg-app-border"
+                                        >
+                                            <div
+                                                className="h-full rounded-full bg-app-accent transition-all duration-300"
+                                                style={{width: `${progress}%`}}
+                                            />
+                                        </div>
+                                    </div>
+
+
+                                </div>
+                            );
+
+                        })}
+                    </div>
+                )}
+            </section>
         </main>
     );
 }

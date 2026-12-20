@@ -1,10 +1,14 @@
-import {useState, useContext, type SubmitEvent} from "react";
+import {useState, useEffect, useContext, type SubmitEvent} from "react";
 import {AuthContext} from "../context/AuthContext.tsx";
 import {extractTasks} from "../services/aiService.ts";
 import {Priority} from "../types/task";
 import type {AITaskSuggestion} from "../types/ai.ts";
 import {createTask} from "../services/taskService.ts";
+import {getProjects} from "../services/projectService";
+import type {Project} from "../types/project";
 import {ChevronDown, Check} from "lucide-react";
+
+const UNASSIGNED_PROJECT_VALUE = "unassigned";
 
 function AIAssistantPage() {
 
@@ -18,6 +22,43 @@ function AIAssistantPage() {
     const [hasExtracted, setHasExtracted] = useState(false);
     const [successMessage, setSuccessMessage] = useState("");
     const [openPriorityIndex, setOpenPriorityIndex] = useState<number | null>(null);
+
+    const [projects, setProjects] = useState<Project[]>([]);
+    const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null);
+    const [isProjectsLoading, setIsProjectsLoading] = useState(true);
+    const [projectsError, setProjectsError] = useState("");
+
+
+    useEffect(() => {
+        if (!auth?.token) {
+            return;
+        }
+
+        let cancelled = false;
+
+        getProjects(auth.authenticatedRequest)
+            .then((result) => {
+                if (!cancelled) {
+                    setProjects(result);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) {
+                    setProjectsError("Failed to load projects.");
+                    setSelectedProjectId(null);
+                }
+            })
+            .finally(() => {
+                if (!cancelled) {
+                    setIsProjectsLoading(false);
+                }
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [auth?.token, auth?.authenticatedRequest]);
+
 
     async function handleExtractTasks(
         event: SubmitEvent<HTMLFormElement>
@@ -96,7 +137,8 @@ function AIAssistantPage() {
                 await createTask(auth.authenticatedRequest, {
                     title: suggestion.title.trim(),
                     description: suggestion.description ?? "",
-                    priority: suggestion.priority
+                    priority: suggestion.priority,
+                    project_id: selectedProjectId
                 });
 
                 savedCount++;
@@ -127,11 +169,8 @@ function AIAssistantPage() {
 
     return (
         <main className="min-h-screen bg-app-bg px-4 py-6 text-white sm:px-6 lg:px-8">
-            <p className="text-sm font-medium tracking-widest text-app-accent">
-                AI PRODUCTIVITY HUB / ASSISTANT
-            </p>
 
-            <h1 className="mt-8 text-4xl font-bold">
+            <h1 className="mt-6 text-4xl font-bold">
                 AI Task Assistant
             </h1>
 
@@ -325,6 +364,61 @@ function AIAssistantPage() {
                             </div>
                         ))}
                     </div>
+
+
+                    <div className="mt-6 rounded-2xl border border-app-border bg-app-surface p-5">
+
+                        <label
+                            htmlFor="ai-target-project"
+                            className="block text-sm font-medium text-app-text"
+                        >
+                            Save to Project
+                        </label>
+
+                        <p className="mt-2 text-sm text-app-muted">
+                            Choose where to save the generated tasks.
+                        </p>
+
+                        <select
+                            id="ai-target-project"
+                            value={selectedProjectId ?? UNASSIGNED_PROJECT_VALUE}
+                            onChange={(event) => {
+                                const value = event.target.value;
+
+                                setSelectedProjectId(
+                                    value === UNASSIGNED_PROJECT_VALUE
+                                        ? null
+                                        : Number(value)
+                                );
+                            }}
+                            disabled={isProjectsLoading || isSaving}
+                            className="mt-4 w-full rounded-xl border border-app-border bg-app-input px-4 py-3 text-white outline-none transition-colors focus:border-app-primary-hover disabled:opacity-50"
+                        >
+                            <option value={UNASSIGNED_PROJECT_VALUE}>
+                                Unassigned Tasks
+                            </option>
+
+                            {projects.map((project) => (
+                                <option key={project.id} value={project.id}>
+                                    {project.name}
+                                </option>
+                            ))}
+                        </select>
+
+                        {isProjectsLoading && (
+                            <p className="mt-2 text-sm text-app-muted">
+                                Loading projects...
+                            </p>
+                        )}
+
+                        {projectsError && (
+                            <p className="mt-2 text-sm text-rose-400">
+                                {projectsError} You can still save to Unassigned Tasks.
+                            </p>
+                        )}
+
+                    </div>
+
 
                     <div className="mt-6 flex justify-end">
                         <button

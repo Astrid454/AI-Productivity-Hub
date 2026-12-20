@@ -1,29 +1,49 @@
 import type {Task, TaskCreate, TaskUpdate} from "../types/task.ts";
 import type {AuthenticatedRequest} from "./apiClient";
+import { API_BASE_URL } from "../config/api";
+
+const TASKS_URL = `${API_BASE_URL}/tasks`;
+const TASKS_PAGE_SIZE = 100;
 
 export async function getTasks(
     authenticatedRequest: AuthenticatedRequest
 ): Promise<Task[]> {
-    const response = await authenticatedRequest(
-        "http://127.0.0.1:8000/tasks",
-        {
-            method: "GET"
-        }
-    );
+    const allTasks: Task[] = [];
+    let offset = 0;
 
-    if (!response.ok) {
-        throw new Error("Failed to fetch tasks");
+    while (true) {
+        const response = await authenticatedRequest(
+            `${TASKS_URL}?limit=${TASKS_PAGE_SIZE}&offset=${offset}`,
+            {
+                method: "GET"
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error("Failed to fetch tasks");
+        }
+
+        const page: Task[] = await response.json();
+
+        allTasks.push(...page);
+
+        if (page.length < TASKS_PAGE_SIZE) {
+            break;
+        }
+
+        offset += TASKS_PAGE_SIZE;
     }
 
-    return response.json();
+    return allTasks;
 }
+
 
 export async function createTask(
     authenticatedRequest: AuthenticatedRequest,
     task: TaskCreate
 ): Promise<Task> {
     const response = await authenticatedRequest(
-        "http://127.0.0.1:8000/tasks",
+        TASKS_URL,
         {
             method: "POST",
             headers: {
@@ -46,7 +66,7 @@ export async function deleteTask(
 ): Promise<void> {
 
     const response = await authenticatedRequest(
-        `http://127.0.0.1:8000/tasks/${taskId}`,
+        `${TASKS_URL}/${taskId}`,
         {
             method: "DELETE"
         }
@@ -64,7 +84,7 @@ export async function updateTask(
 ): Promise<Task> {
 
     const response = await authenticatedRequest(
-        `http://127.0.0.1:8000/tasks/${taskId}`,
+        `${TASKS_URL}/${taskId}`,
         {
             method: "PATCH",
             headers: {
