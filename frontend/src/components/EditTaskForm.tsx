@@ -2,18 +2,23 @@ import {useContext, useState, type SubmitEvent} from "react";
 import {AuthContext} from "../context/AuthContext";
 import {updateTask} from "../services/taskService";
 import {Priority, TaskStatus, type Task, type TaskUpdate} from "../types/task";
+import type {Project} from "../types/project";
 
 interface EditTaskFormProps {
     task: Task;
+    projects: Project[];
     onCancel: () => void;
     onTaskUpdated: (updatedTask: Task) => void;
 }
 
-function EditTaskForm({ task, onCancel, onTaskUpdated}: EditTaskFormProps) {
+const UNASSIGNED_PROJECT_VALUE = "unassigned";
+
+function EditTaskForm({ task, projects, onCancel, onTaskUpdated}: EditTaskFormProps) {
     const [title, setTitle] = useState(task.title);
     const [description, setDescription] = useState(task.description ?? "");
     const [priority, setPriority] = useState<Priority>(task.priority);
     const [status, setStatus] = useState<TaskStatus>(task.status);
+    const [selectedProjectId, setSelectedProjectId] = useState<number | null>(task.project_id);
 
     const auth = useContext(AuthContext);
 
@@ -35,7 +40,8 @@ function EditTaskForm({ task, onCancel, onTaskUpdated}: EditTaskFormProps) {
                 title: title.trim(),
                 description,
                 priority,
-                status
+                status,
+                project_id: selectedProjectId
             };
 
             const updatedTask = await updateTask(
@@ -118,6 +124,43 @@ function EditTaskForm({ task, onCancel, onTaskUpdated}: EditTaskFormProps) {
                         <option value={TaskStatus.COMPLETED}>Completed</option>
                     </select>
                 </div>
+
+
+                <div>
+                    <label
+                        htmlFor="edit-project"
+                        className="block text-sm text-app-muted"
+                    >
+                        Project
+                    </label>
+
+                    <select
+                        id="edit-project"
+                        value={selectedProjectId ?? UNASSIGNED_PROJECT_VALUE}
+                        onChange={(event) => {
+                            const value = event.target.value;
+
+                            setSelectedProjectId(
+                                value === UNASSIGNED_PROJECT_VALUE
+                                    ? null
+                                    : Number(value)
+                            );
+                        }}
+                        className="mt-2 w-full rounded-xl border border-app-border bg-app-input px-4 py-3 text-white outline-none focus:border-app-primary-hover"
+                    >
+                        <option value={UNASSIGNED_PROJECT_VALUE}>
+                            Unassigned Tasks
+                        </option>
+
+                        {projects.map((project) => (
+                            <option key={project.id} value={project.id}>
+                                {project.name}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+
             </div>
 
 

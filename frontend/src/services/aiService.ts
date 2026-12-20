@@ -1,5 +1,8 @@
 import type {AITaskExtractionResponse} from "../types/ai.ts";
 import type {AuthenticatedRequest} from "./apiClient";
+import { API_BASE_URL } from "../config/api";
+
+const AI_URL = `${API_BASE_URL}/ai`;
 
 export async function extractTasks(
     authenticatedRequest: AuthenticatedRequest,
@@ -7,7 +10,7 @@ export async function extractTasks(
 ): Promise<AITaskExtractionResponse> {
 
     const response = await authenticatedRequest(
-        "http://127.0.0.1:8000/ai/extract-tasks",
+        `${AI_URL}/extract-tasks`,
         {
             method: "POST",
             headers: {

@@ -1,5 +1,9 @@
 import type {LoginResponse, UserResponse} from "../types/auth.ts";
 import type {AuthenticatedRequest} from "./apiClient";
+import { API_BASE_URL } from "../config/api";
+
+const AUTH_URL = `${API_BASE_URL}/auth`;
+
 
 export async function login(
     email: string,
@@ -7,7 +11,7 @@ export async function login(
 ): Promise<LoginResponse> {
 
     const response = await fetch(
-        "http://127.0.0.1:8000/auth/login",
+        `${AUTH_URL}/login`,
         {
             method: "POST",
             headers: {
@@ -33,7 +37,7 @@ export async function getCurrentUser(
     authenticatedRequest: AuthenticatedRequest
 ): Promise<UserResponse> {
     const response = await authenticatedRequest(
-        "http://127.0.0.1:8000/auth/me",
+        `${AUTH_URL}/me`,
         {
             method: "GET",
         }
@@ -52,7 +56,7 @@ export async function register(
 ): Promise<void> {
 
     const response = await fetch(
-        "http://127.0.0.1:8000/auth/register",
+        `${AUTH_URL}/register`,
         {
             method: "POST",
             headers: {
@@ -74,7 +78,7 @@ export async function register(
 
 export async function logout(): Promise<void> {
     const response = await fetch(
-        "http://127.0.0.1:8000/auth/logout",
+        `${AUTH_URL}/logout`,
         {
             method: "POST",
             credentials: "include"
@@ -89,7 +93,7 @@ export async function logout(): Promise<void> {
 
 export async function refreshAccessToken(): Promise<string> {
     const response = await fetch(
-        "http://127.0.0.1:8000/auth/refresh",
+        `${AUTH_URL}/refresh`,
         {
             method: "POST",
             credentials: "include"
