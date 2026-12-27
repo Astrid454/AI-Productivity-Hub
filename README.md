@@ -7,7 +7,7 @@ A full-stack AI-powered productivity application that helps users manage tasks a
 **Backend:** Python, FastAPI, SQLAlchemy, Pydantic, PostgreSQL, Alembic  
 **Frontend:** React, TypeScript, Tailwind CSS  
 **AI Integration:** OpenAI API  
-**Authentication:** JWT access tokens and rotating refresh tokens
+**Authentication:** JWT access tokens and rotating refresh tokens  
 **DevOps & Testing:** Docker, Docker Compose, GitHub Actions, pytest
 
 ## Features
